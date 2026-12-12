@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P4 plugins with command kubectl use the P3 resolver. See PATCHES.md.
 
 package view
 
@@ -225,11 +226,12 @@ func executePlugin(r Runner, p *config.Plugin, inputValues dialog.PluginInputVal
 	}
 
 	cb := func() {
+		binary, cmdArgs := pluginCommand(p.Command, args)
 		opts := shellOpts{
-			binary:     p.Command,
+			binary:     binary,
 			background: p.Background,
 			pipes:      p.Pipes,
-			args:       args,
+			args:       cmdArgs,
 		}
 		suspend, errChan, statusChan := run(r.App(), &opts)
 		if !suspend {
