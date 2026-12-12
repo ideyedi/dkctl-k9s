@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P1 public entry point ExecuteArgs and ValidateConfig. See PATCHES.md.
 
 package cmd
 
@@ -17,6 +18,7 @@ import (
 	"github.com/derailed/k9s/internal/color"
 	"github.com/derailed/k9s/internal/config"
 	"github.com/derailed/k9s/internal/config/data"
+	cfgjson "github.com/derailed/k9s/internal/config/json"
 	"github.com/derailed/k9s/internal/slogs"
 	"github.com/derailed/k9s/internal/view"
 	"github.com/lmittmann/tint"
@@ -77,6 +79,45 @@ func init() {
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
+	}
+}
+
+// ExecuteArgs runs the k9s root command as an embedded command named use
+// (e.g. "dkctl tui") with args, and returns the error instead of exiting.
+// A nil args is replaced by an empty slice: cobra falls back to os.Args[1:]
+// when its args are nil, which would make k9s parse the host program's
+// arguments.
+func ExecuteArgs(use string, args []string) error {
+	if args == nil {
+		args = []string{}
+	}
+	rootCmd.Use = use
+	rootCmd.SetArgs(args)
+	return rootCmd.Execute()
+}
+
+// ValidateConfig validates a k9s configuration document against the k9s
+// JSON schemas. kind is one of config, hotkeys, aliases, plugins, views,
+// skin or context.
+func ValidateConfig(kind string, bb []byte) error {
+	switch kind {
+	case "config":
+		return data.JSONValidator.Validate(cfgjson.K9sSchema, bb)
+	case "hotkeys":
+		return data.JSONValidator.Validate(cfgjson.HotkeysSchema, bb)
+	case "aliases":
+		return data.JSONValidator.Validate(cfgjson.AliasesSchema, bb)
+	case "plugins":
+		_, err := data.JSONValidator.ValidatePlugins(bb)
+		return err
+	case "views":
+		return data.JSONValidator.Validate(cfgjson.ViewsSchema, bb)
+	case "skin":
+		return data.JSONValidator.Validate(cfgjson.SkinSchema, bb)
+	case "context":
+		return data.JSONValidator.Validate(cfgjson.ContextSchema, bb)
+	default:
+		return fmt.Errorf("unknown k9s config kind %q", kind)
 	}
 }
 
