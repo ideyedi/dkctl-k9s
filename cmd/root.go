@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
 // Modified for dkctl: P1 public entry point ExecuteArgs and ValidateConfig. See PATCHES.md.
+// Modified for dkctl: P2 lazy log location init and SetupLogging. See PATCHES.md.
 
 package cmd
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/derailed/k9s/internal/client"
@@ -26,6 +29,7 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/client-go/tools/clientcmd/api"
+	"k8s.io/klog/v2"
 )
 
 const (
@@ -59,12 +63,77 @@ func setClientVersion(v string) {
 	client.Version = v
 }
 
+var (
+	logLocOnce sync.Once
+	errLogLoc  error
+)
+
+// ensureLogLoc initializes the k9s log location once. It is deliberately not
+// called from init(): importing this package must not touch the filesystem,
+// and an embedding program sets K9S_LOGS_DIR/K9S_CONFIG_DIR before running.
+func ensureLogLoc() error {
+	logLocOnce.Do(func() {
+		errLogLoc = config.InitLogLoc()
+	})
+	return errLogLoc
+}
+
+// logFilePath returns the --logFile value, or the default log file.
+func logFilePath() string {
+	if k9sFlags != nil && k9sFlags.LogFile != nil && *k9sFlags.LogFile != "" {
+		return *k9sFlags.LogFile
+	}
+	return config.AppLogFile
+}
+
+// SetupLogging configures klog for an embedded k9s the way upstream main.go
+// does in init(): klog output goes to the k9s log file (the --logFile value
+// found in args, or the default log file) and never to the terminal. klog
+// flags are registered on a private FlagSet, so nothing is added to
+// flag.CommandLine.
+func SetupLogging(args []string) error {
+	if err := ensureLogLoc(); err != nil {
+		return fmt.Errorf("k9s log location: %w", err)
+	}
+	logFile := logFileFromArgs(args)
+	if logFile == "" {
+		logFile = config.AppLogFile
+	}
+	fs := flag.NewFlagSet("k9s-klog", flag.ContinueOnError)
+	klog.InitFlags(fs)
+	for _, kv := range [][2]string{
+		{"log_file", logFile},
+		{"logtostderr", "false"},
+		{"alsologtostderr", "false"},
+		{"stderrthreshold", "fatal"},
+		{"v", "-10"},
+	} {
+		if err := fs.Set(kv[0], kv[1]); err != nil {
+			return fmt.Errorf("klog %s: %w", kv[0], err)
+		}
+	}
+	return nil
+}
+
+// logFileFromArgs returns the --logFile value in args ("--logFile X" or
+// "--logFile=X"), or "".
+func logFileFromArgs(args []string) string {
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "--logFile" && i+1 < len(args) {
+			return args[i+1]
+		}
+		if v, ok := strings.CutPrefix(a, "--logFile="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
 func init() {
 	setClientVersion(version)
-
-	if err := config.InitLogLoc(); err != nil {
-		fmt.Printf("Fail to init k9s logs location %s\n", err)
-	}
 
 	rootCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return flagError{err: err}
@@ -122,16 +191,20 @@ func ValidateConfig(kind string, bb []byte) error {
 }
 
 func run(*cobra.Command, []string) error {
+	if err := ensureLogLoc(); err != nil {
+		return fmt.Errorf("fail to init k9s logs location: %w", err)
+	}
 	if err := config.InitLocs(); err != nil {
 		return err
 	}
+	logPath := logFilePath()
 	logFile, err := os.OpenFile(
-		*k9sFlags.LogFile,
+		logPath,
 		os.O_CREATE|os.O_APPEND|os.O_WRONLY,
 		data.DefaultFileMod,
 	)
 	if err != nil {
-		return fmt.Errorf("log file %q init failed: %w", *k9sFlags.LogFile, err)
+		return fmt.Errorf("log file %q init failed: %w", logPath, err)
 	}
 	defer func() {
 		if logFile != nil {
@@ -260,8 +333,8 @@ func initK9sFlags() {
 	rootCmd.Flags().StringVarP(
 		k9sFlags.LogFile,
 		"logFile", "",
-		config.AppLogFile,
-		"Specify the log file",
+		"",
+		"Specify the log file (default: k9s.log in the k9s logs directory)",
 	)
 	rootCmd.Flags().BoolVar(
 		k9sFlags.Headless,

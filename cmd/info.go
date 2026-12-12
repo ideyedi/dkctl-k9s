@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P2 lazy log location init. See PATCHES.md.
 
 package cmd
 
@@ -25,6 +26,9 @@ func infoCmd() *cobra.Command {
 }
 
 func printInfo(*cobra.Command, []string) error {
+	if err := ensureLogLoc(); err != nil {
+		return err
+	}
 	if err := config.InitLocs(); err != nil {
 		return err
 	}
