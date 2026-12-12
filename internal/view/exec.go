@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P3 kubectl executable from an injectable resolver. See PATCHES.md.
 
 package view
 
@@ -55,8 +56,11 @@ func (s shellOpts) String() string {
 	return fmt.Sprintf("%s %s", s.binary, strings.Join(s.args, " "))
 }
 
-func runK(a *App, opts *shellOpts) error {
-	bin, err := exec.LookPath("kubectl")
+// prepKubectl resolves kubectl and assembles the arguments of an
+// interactive kubectl invocation (subcommand first, then connection flags).
+// The resolver's prefix arguments come first.
+func prepKubectl(a *App, opts *shellOpts) error {
+	bin, prefix, _, err := resolveKubectl()
 	if errors.Is(err, exec.ErrDot) {
 		return fmt.Errorf("kubectl command must not be in the current working directory: %w", err)
 	}
@@ -80,7 +84,15 @@ func runK(a *App, opts *shellOpts) error {
 	if len(args) > 0 {
 		opts.args = append(args, opts.args[1:]...)
 	}
-	opts.binary = bin
+	opts.binary, opts.args = bin, append(prefix, opts.args...)
+
+	return nil
+}
+
+func runK(a *App, opts *shellOpts) error {
+	if err := prepKubectl(a, opts); err != nil {
+		return err
+	}
 
 	suspended, errChan, stChan := run(a, opts)
 	if !suspended {
@@ -252,15 +264,18 @@ func execute(opts *shellOpts, statusChan chan<- string) error {
 	return nil
 }
 
-func runKu(ctx context.Context, a *App, opts *shellOpts) (string, error) {
-	bin, err := exec.LookPath("kubectl")
+// prepKubectlOneShot resolves kubectl and assembles the arguments of a
+// one-shot kubectl invocation (connection flags before the subcommand).
+// The resolver's prefix arguments come first.
+func prepKubectlOneShot(a *App, opts *shellOpts) error {
+	bin, prefix, _, err := resolveKubectl()
 	if errors.Is(err, exec.ErrDot) {
 		slog.Error("Kubectl exec can not reside in current working directory", slogs.Error, err)
-		return "", err
+		return err
 	}
 	if err != nil {
 		slog.Error("Kubectl exec not found", slogs.Error, err)
-		return "", err
+		return err
 	}
 	var args []string
 	if u, err := a.Conn().Config().ImpersonateUser(); err == nil {
@@ -277,6 +292,15 @@ func runKu(ctx context.Context, a *App, opts *shellOpts) (string, error) {
 		opts.args = append(args, opts.args...)
 	}
 	opts.binary, opts.background = bin, false
+	opts.args = append(prefix, opts.args...)
+
+	return nil
+}
+
+func runKu(ctx context.Context, a *App, opts *shellOpts) (string, error) {
+	if err := prepKubectlOneShot(a, opts); err != nil {
+		return "", err
+	}
 
 	return oneShoot(ctx, opts)
 }

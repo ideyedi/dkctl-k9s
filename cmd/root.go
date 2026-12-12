@@ -2,6 +2,7 @@
 // Copyright Authors of K9s
 // Modified for dkctl: P1 public entry point ExecuteArgs and ValidateConfig. See PATCHES.md.
 // Modified for dkctl: P2 lazy log location init and SetupLogging. See PATCHES.md.
+// Modified for dkctl: P3 SetKubectl. See PATCHES.md.
 
 package cmd
 
@@ -163,6 +164,17 @@ func ExecuteArgs(use string, args []string) error {
 	rootCmd.Use = use
 	rootCmd.SetArgs(args)
 	return rootCmd.Execute()
+}
+
+// SetKubectl makes k9s run kubectl as bin with prefixArgs prepended (for
+// example SetKubectl("/usr/local/bin/dkctl", "kubectl")) for edit, shell,
+// attach, cp, node shell, apply/delete and plugins whose command is kubectl,
+// instead of looking kubectl up in PATH.
+func SetKubectl(bin string, prefixArgs ...string) {
+	prefix := append([]string(nil), prefixArgs...)
+	view.SetKubectlResolver(func() (string, []string, error) {
+		return bin, prefix, nil
+	})
 }
 
 // ValidateConfig validates a k9s configuration document against the k9s
