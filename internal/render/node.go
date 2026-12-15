@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: %CPU-REQ/%MEM-REQ/%CPU-LIM/%MEM-LIM columns (P6).
 
 package render
 
@@ -48,6 +49,10 @@ var defaultNOHeader = model1.Header{
 	model1.HeaderColumn{Name: "INTERNAL-IP", Attrs: model1.Attrs{Wide: true}},
 	model1.HeaderColumn{Name: "EXTERNAL-IP", Attrs: model1.Attrs{Wide: true}},
 	model1.HeaderColumn{Name: "PODS", Attrs: model1.Attrs{Align: tview.AlignRight}},
+	model1.HeaderColumn{Name: "%CPU-REQ", Attrs: model1.Attrs{Align: tview.AlignRight}},
+	model1.HeaderColumn{Name: "%MEM-REQ", Attrs: model1.Attrs{Align: tview.AlignRight}},
+	model1.HeaderColumn{Name: "%CPU-LIM", Attrs: model1.Attrs{Align: tview.AlignRight, Wide: true}},
+	model1.HeaderColumn{Name: "%MEM-LIM", Attrs: model1.Attrs{Align: tview.AlignRight, Wide: true}},
 	model1.HeaderColumn{Name: colCPU, Attrs: model1.Attrs{Align: tview.AlignRight, MX: true}},
 	model1.HeaderColumn{Name: "CPU/A", Attrs: model1.Attrs{Align: tview.AlignRight, MX: true}},
 	model1.HeaderColumn{Name: "%CPU", Attrs: model1.Attrs{Align: tview.AlignRight, MX: true}},
@@ -146,6 +151,10 @@ func (n Node) defaultRow(nwm *NodeWithMetrics, r *model1.Row) error {
 		iIP,
 		eIP,
 		podCount,
+		nwm.Allocated.cpuPerc(nwm.Allocated.requests(), a.cpu),
+		nwm.Allocated.memPerc(nwm.Allocated.requests(), a.mem),
+		nwm.Allocated.cpuPerc(nwm.Allocated.limits(), a.cpu),
+		nwm.Allocated.memPerc(nwm.Allocated.limits(), a.mem),
 		toMc(c.cpu),
 		toMc(a.cpu),
 		client.ToPercentageStr(c.cpu, a.cpu),
@@ -223,6 +232,44 @@ type NodeWithMetrics struct {
 	Raw      *unstructured.Unstructured
 	MX       *mv1beta1.NodeMetrics
 	PodCount int
+	// Allocated is nil when pods are not counted.
+	Allocated *NodeAllocated
+}
+
+// NodeAllocated holds the requests and limits of the non-terminated pods on
+// a node, as in `kubectl describe node` "Allocated resources".
+type NodeAllocated struct {
+	Requests, Limits v1.ResourceList
+}
+
+func (a *NodeAllocated) requests() v1.ResourceList {
+	if a == nil {
+		return nil
+	}
+	return a.Requests
+}
+
+func (a *NodeAllocated) limits() v1.ResourceList {
+	if a == nil {
+		return nil
+	}
+	return a.Limits
+}
+
+// cpuPerc returns the CPU of rl as a percentage of the allocatable millicores.
+func (a *NodeAllocated) cpuPerc(rl v1.ResourceList, alloc int64) string {
+	if a == nil {
+		return NAValue
+	}
+	return client.ToPercentageStr(rl.Cpu().MilliValue(), alloc)
+}
+
+// memPerc returns the memory of rl as a percentage of the allocatable bytes.
+func (a *NodeAllocated) memPerc(rl v1.ResourceList, alloc int64) string {
+	if a == nil {
+		return NAValue
+	}
+	return client.ToPercentageStr(rl.Memory().Value(), alloc)
 }
 
 // GetObjectKind returns a schema object.
