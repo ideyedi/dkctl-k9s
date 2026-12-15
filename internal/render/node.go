@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
-// Modified for dkctl: %CPU-REQ/%MEM-REQ/%CPU-LIM/%MEM-LIM columns (P6).
+// Modified for dkctl: P6 node requests and limits. See PATCHES.md.
+// Modified for dkctl: P7 Unknown node status. See PATCHES.md.
 
 package render
 
@@ -391,7 +392,7 @@ func status(conds []v1.NodeCondition, exempt bool, res []string) {
 		res[index] = neg + string(condition.Type)
 		index++
 	}
-	if len(res) == 0 {
+	if index == 0 {
 		res[index] = "Unknown"
 		index++
 	}

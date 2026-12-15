@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P7 Terminated container state. See PATCHES.md.
 
 package render
 
@@ -11,6 +12,9 @@ const (
 const (
 	// Terminating represents a pod terminating status.
 	Terminating = "Terminating"
+
+	// Terminated represents a terminated container without a reason.
+	Terminated = "Terminated"
 
 	// Running represents a pod running status.
 	Running = "Running"
