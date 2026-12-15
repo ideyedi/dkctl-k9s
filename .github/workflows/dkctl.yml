@@ -1,4 +1,4 @@
-# dkctl fork CI: build and the test suites touched by the dkctl patches.
+# dkctl fork CI: build and the test suites touched by the dkctl patches (P1-P9).
 name: dkctl
 on:
   push:
@@ -21,4 +21,4 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go build ./...
-      - run: go test ./cmd/... ./internal/view/... ./internal/config/...
+      - run: go test ./cmd/... ./internal/view/... ./internal/config/... ./internal/ui/... ./internal/render/... ./internal/model/... ./internal/dao/...
