@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P9 tests. See PATCHES.md.
 
 package ui_test
 
@@ -20,9 +21,9 @@ func TestFlash(t *testing.T) {
 		l    model.FlashLevel
 		i, e string
 	}{
-		"info": {l: model.FlashInfo, i: "hello", e: "😎 hello\n"},
-		"warn": {l: model.FlashWarn, i: "hello", e: "😗 hello\n"},
-		"err":  {l: model.FlashErr, i: "hello", e: "😡 hello\n"},
+		"info": {l: model.FlashInfo, i: "hello", e: "hello\n"},
+		"warn": {l: model.FlashWarn, i: "hello", e: "hello\n"},
+		"err":  {l: model.FlashErr, i: "hello", e: "hello\n"},
 	}
 
 	a := ui.NewApp(mock.NewMockConfig(t), "test")

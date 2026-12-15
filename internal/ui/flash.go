@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P9 flash messages without emoji. See PATCHES.md.
 
 package ui
 
@@ -11,12 +12,6 @@ import (
 	"github.com/derailed/k9s/internal/model"
 	"github.com/derailed/tcell/v2"
 	"github.com/derailed/tview"
-)
-
-const (
-	emoHappy = "😎"
-	emoDoh   = "😗"
-	emoRed   = "😡"
 )
 
 // Flash represents a flash message indicator.
@@ -74,28 +69,14 @@ func (f *Flash) SetMessage(m model.LevelMessage) {
 			return
 		}
 		f.SetTextColor(flashColor(m.Level))
-		f.SetText(f.flashEmoji(m.Level) + " " + m.Text)
+		// The level shows in the text colour; no emoji in front.
+		f.SetText(m.Text)
 	}
 
 	if f.testMode {
 		fn()
 	} else {
 		f.app.QueueUpdateDraw(fn)
-	}
-}
-
-func (f *Flash) flashEmoji(l model.FlashLevel) string {
-	if f.app.Config.K9s.UI.NoIcons {
-		return ""
-	}
-	//nolint:exhaustive
-	switch l {
-	case model.FlashWarn:
-		return emoDoh
-	case model.FlashErr:
-		return emoRed
-	default:
-		return emoHappy
 	}
 }
 
