@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P8 Kubernetes wording in menu hints. See PATCHES.md.
 
 package view
 
@@ -88,8 +89,8 @@ func (c *Container) bindKeys(aa *ui.KeyActions) {
 	}
 
 	aa.Bulk(ui.KeyMap{
-		ui.KeyF:      ui.NewKeyAction("Show PortForward", c.showPFCmd, true),
-		ui.KeyShiftF: ui.NewKeyAction("PortForward", c.portFwdCmd, true),
+		ui.KeyF:      ui.NewKeyAction("Show Port-Forward", c.showPFCmd, true),
+		ui.KeyShiftF: ui.NewKeyAction("Port-Forward", c.portFwdCmd, true),
 	})
 }
 

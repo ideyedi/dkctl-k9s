@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P8 Kubernetes wording in menu hints. See PATCHES.md.
 
 package view
 
@@ -30,7 +31,7 @@ func NewEvent(gvr *client.GVR) ResourceViewer {
 func (e *Event) bindKeys(aa *ui.KeyActions) {
 	aa.Delete(tcell.KeyCtrlD, ui.KeyE, ui.KeyA)
 	aa.Bulk(ui.KeyMap{
-		tcell.KeyCtrlZ: ui.NewKeyAction("Toggle Faults", e.toggleFaults, false),
+		tcell.KeyCtrlZ: ui.NewKeyAction("Warnings Only", e.toggleFaults, false),
 	})
 }
 

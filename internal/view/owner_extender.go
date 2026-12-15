@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P8 Kubernetes wording in menu hints. See PATCHES.md.
 
 package view
 
@@ -37,7 +38,7 @@ func NewOwnerExtender(r ResourceViewer) ResourceViewer {
 }
 
 func (v *OwnerExtender) bindKeys(aa *ui.KeyActions) {
-	aa.Add(ui.KeyShiftJ, ui.NewKeyAction("Jump Owner", v.ownerCmd, true))
+	aa.Add(ui.KeyShiftJ, ui.NewKeyAction("Go To Owner", v.ownerCmd, true))
 }
 
 func (v *OwnerExtender) ownerCmd(evt *tcell.EventKey) *tcell.EventKey {
