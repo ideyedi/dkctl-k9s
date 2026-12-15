@@ -15,8 +15,9 @@ stays `github.com/derailed/k9s`. Go's `internal/` rule cannot be bypassed by
   header and gains a `// Modified for dkctl: ...` line (Apache-2.0 §4(b)).
 - The fork's `LICENSE` is upstream's and is unchanged.
 
-Only P1–P4 exist. P5 (per-context skin loading) is not needed: v0.60.0 already
-reads `k9s.skin` from `clusters/<cluster>/<context>/config.yaml`
+P1–P4 make k9s embeddable. P5 onwards are display fixes for dkctl's
+operators. Per-context skin loading needs no patch: v0.60.0 already reads
+`k9s.skin` from `clusters/<cluster>/<context>/config.yaml`
 (`internal/config/data/context.go`, `internal/ui/config.go` `activeSkin`).
 
 ## P1 — public entry points
@@ -90,6 +91,86 @@ reads `k9s.skin` from `clusters/<cluster>/<context>/config.yaml`
 - Rebase notes: check that `executePlugin` still builds a `shellOpts` from
   `p.Command`/`args`.
 
+## P5 — version header with a pre-release suffix
+
+- Files: `internal/model/semver.go` (`versionRX`), tests
+  `internal/model/semver_test.go`
+- Why: dkctl builds k9s with `cmd.version=v0.60.0-dkctl.N`. Upstream's
+  `versionRX` only accepts `vX.Y.Z`, so the header showed `K9s Rev: v0.0.0`.
+- Change: `versionRX` also accepts a semver pre-release or build suffix
+  (`-…`, `+…`) and ignores it. The header shows the core version
+  (`v0.60.0`); `dev` and other non-semver strings still parse as `v0.0.0`.
+- Rebase notes: check `versionRX` and that `ClusterInfo.Refresh` still turns
+  `K9sVer` into `NewSemVer(...).String()`.
+
+## P6 — node requests and limits as a share of allocatable
+
+- Files: `internal/dao/node.go` (`podStats`, `nodePodStats`, `addResources`,
+  `List`, `Get`), `internal/render/node.go` (`defaultNOHeader`, `defaultRow`,
+  `NodeAllocated`), `go.mod` (`k8s.io/component-helpers` becomes direct),
+  tests `internal/dao/node_test.go`, `internal/render/node_test.go`
+- Why: the node view showed usage against allocatable (metrics-server) but
+  not how much of the node is already reserved, which is what scheduling and
+  `kubectl describe node` "Allocated resources" report.
+- Change: new columns after `PODS`: `%CPU-REQ`, `%MEM-REQ` and, in wide mode,
+  `%CPU-LIM`, `%MEM-LIM`. The value is the sum of the effective requests
+  (limits) of the pods on the node that are not `Succeeded` or `Failed`, from
+  `resourcehelper.PodRequests`/`PodLimits` (init containers and overhead
+  included, the same helpers `kubectl describe node` uses), divided by the
+  node's allocatable and floored. The sums ride on the pod list that already
+  feeds `PODS`, so they need no metrics-server and are `n/a` when
+  `disablePodCounting` is set.
+- Rebase notes: check that `podCounts`/`podStats` is still the only pod walk
+  in `dao/node.go`, the column order in `defaultNOHeader` against
+  `defaultRow`, and the `getPodsTotalRequestsAndLimits` helper in
+  `k8s.io/kubectl/pkg/describe` for changes in how requests are summed.
+
+## P7 — Kubernetes wording for two states
+
+- Files: `internal/render/container.go` (`ToContainerState`, `ColorerFunc`),
+  `internal/render/types.go` (`Terminated`), `internal/render/node.go`
+  (`status`), tests `internal/render/dkctl_p7_test.go`
+- Why:
+  - a container whose state is `terminated` without a reason was shown as
+    `Terminating`, which reads as "still stopping".
+  - the node status fell back to `Unknown` only when `len(res) == 0`, but
+    `res` is always a 10-slot slice, so a node without a `Ready` condition
+    showed an empty STATUS where `kubectl get nodes` shows `Unknown`.
+- Change: the container state reads `Terminated` (same row colour as before);
+  the node fallback checks the number of statuses written.
+- Rebase notes: check `ToContainerState` and `status` in `render/node.go`.
+
+## P8 — Kubernetes wording in menu hints
+
+- Files: `internal/view/owner_extender.go`, `internal/view/browser.go`,
+  `internal/view/container.go`, `internal/view/pf_extender.go`,
+  `internal/view/event.go` (labels only)
+- Change:
+  - `Jump Owner` → `Go To Owner` (follows `ownerReferences`)
+  - `Warp To Namespace` → `Go To Namespace`
+  - `PortForward` (containers) → `Port-Forward`, as the other views and
+    `kubectl port-forward` spell it; `Show PortForward` → `Show Port-Forward`
+    (kept singular: the plural is one column too wide for the pod view hints
+    at 120 columns)
+  - events view `Toggle Faults` → `Warnings Only` (it filters `type`
+    Warning/Error; the list-wide `Toggle Faults` that filters on `VALID` keeps
+    its name)
+- Keys and behaviour are unchanged. The k9s docs still use the old labels.
+- Rebase notes: `grep -rn 'Jump Owner\|Warp To\|"PortForward"\|Show PortForward' internal/view`
+  must find nothing; re-check new upstream hints for the same terms.
+
+## P9 — flash messages without emoji
+
+- Files: `internal/ui/flash.go` (`SetMessage`; `flashEmoji` and the emoji
+  constants removed), tests `internal/ui/flash_test.go`
+- Why: every flash line started with 😎/😗/😡. `k9s.ui.noIcons` removes them
+  but also removes the `[R]`/`[RW]` read-only marker next to the context,
+  which dkctl relies on.
+- Change: the flash shows the text only. The level still shows in the text
+  colour (warn orange, error orangered). `noIcons` keeps its other effects.
+- Rebase notes: check `Flash.SetMessage` and that no other caller formats a
+  flash with an emoji prefix.
+
 ## Upgrading to a new upstream release
 
 ```bash
@@ -97,7 +178,7 @@ git fetch upstream --tags
 git switch -c dkctl/vX.Y.Z dkctl/v0.60.0
 git rebase --onto vX.Y.Z v0.60.0
 # alternative: git switch -c dkctl/vX.Y.Z vX.Y.Z && git cherry-pick v0.60.0..dkctl/v0.60.0
-go build ./... && go test ./cmd/... ./internal/view/... ./internal/config/...
+go build ./... && go test ./cmd/... ./internal/view/... ./internal/config/... ./internal/ui/... ./internal/render/... ./internal/model/... ./internal/dao/...
 git tag vX.Y.Z-dkctl.1
 ```
 
