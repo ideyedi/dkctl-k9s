@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P6 node requests and limits. See PATCHES.md.
 
 package dao
 
@@ -15,10 +16,12 @@ import (
 	"github.com/derailed/k9s/internal/render"
 	"github.com/derailed/k9s/internal/slogs"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
+	resourcehelper "k8s.io/component-helpers/resource"
 	"k8s.io/kubectl/pkg/drain"
 	"k8s.io/kubectl/pkg/scheme"
 	mv1beta1 "k8s.io/metrics/pkg/apis/metrics/v1beta1"
@@ -152,14 +155,14 @@ func (n *Node) Get(ctx context.Context, path string) (runtime.Object, error) {
 		nmx, _ = client.DialMetrics(n.Client()).FetchNodeMetrics(ctx, path)
 	}
 
-	podCount := -1
+	nwm := render.NodeWithMetrics{Raw: raw, MX: nmx, PodCount: -1}
 	if shouldCountPods, _ := ctx.Value(internal.KeyPodCounting).(bool); shouldCountPods {
-		if counts, err := n.podCounts(); err == nil {
-			podCount = counts[path]
+		if stats, err := n.podStats(); err == nil {
+			nwm.PodCount, nwm.Allocated = stats[path].count, stats[path].allocated()
 		}
 	}
 
-	return &render.NodeWithMetrics{Raw: raw, MX: nmx, PodCount: podCount}, nil
+	return &nwm, nil
 }
 
 // List returns a collection of node resources.
@@ -175,9 +178,9 @@ func (n *Node) List(ctx context.Context, ns string) ([]runtime.Object, error) {
 	}
 
 	shouldCountPods, _ := ctx.Value(internal.KeyPodCounting).(bool)
-	var podCounts map[string]int
+	var podStats map[string]nodePodStats
 	if shouldCountPods {
-		podCounts, err = n.podCounts()
+		podStats, err = n.podStats()
 		if err != nil {
 			slog.Error("Unable to get pods count", slogs.Error, err)
 		}
@@ -191,43 +194,80 @@ func (n *Node) List(ctx context.Context, ns string) ([]runtime.Object, error) {
 
 		fqn := extractFQN(o)
 		_, name := client.Namespaced(fqn)
-		podCount := -1
+		nwm := render.NodeWithMetrics{Raw: u, MX: nmx[name], PodCount: -1}
 		if shouldCountPods {
-			podCount = podCounts[name]
+			nwm.PodCount, nwm.Allocated = podStats[name].count, podStats[name].allocated()
 		}
-		res = append(res, &render.NodeWithMetrics{
-			Raw:      u,
-			MX:       nmx[name],
-			PodCount: podCount,
-		})
+		res = append(res, &nwm)
 	}
 
 	return res, nil
 }
 
-// podCounts returns the number of pods scheduled on each node.
-func (n *Node) podCounts() (map[string]int, error) {
+// nodePodStats holds the pods scheduled on a node and, like
+// `kubectl describe node` "Allocated resources", the sum of the requests and
+// limits of the ones that are not terminated (phase Succeeded or Failed).
+type nodePodStats struct {
+	count            int
+	requests, limits v1.ResourceList
+}
+
+func (s nodePodStats) allocated() *render.NodeAllocated {
+	return &render.NodeAllocated{Requests: s.requests, Limits: s.limits}
+}
+
+// podStats returns the pods scheduled on each node and their requests and limits.
+func (n *Node) podStats() (map[string]nodePodStats, error) {
 	oo, err := n.getFactory().List(client.PodGVR, client.BlankNamespace, false, labels.Everything())
 	if err != nil {
 		return nil, err
 	}
 
-	counts := make(map[string]int)
+	stats := make(map[string]nodePodStats)
 	for _, o := range oo {
 		u, ok := o.(*unstructured.Unstructured)
 		if !ok {
-			return counts, fmt.Errorf("expecting *Unstructured but got `%T", o)
+			return stats, fmt.Errorf("expecting *Unstructured but got `%T", o)
 		}
 		spec, ok := u.Object["spec"].(map[string]any)
 		if !ok {
-			return counts, fmt.Errorf("expecting spec interface map but got `%T", o)
+			return stats, fmt.Errorf("expecting spec interface map but got `%T", o)
 		}
-		if node, ok := spec["nodeName"].(string); ok {
-			counts[node]++
+		node, ok := spec["nodeName"].(string)
+		if !ok || node == "" {
+			continue
 		}
+		st := stats[node]
+		st.count++
+		var pod v1.Pod
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, &pod); err != nil {
+			return stats, err
+		}
+		if pod.Status.Phase != v1.PodSucceeded && pod.Status.Phase != v1.PodFailed {
+			opts := resourcehelper.PodResourcesOptions{}
+			st.requests = addResources(st.requests, resourcehelper.PodRequests(&pod, opts))
+			st.limits = addResources(st.limits, resourcehelper.PodLimits(&pod, opts))
+		}
+		stats[node] = st
 	}
 
-	return counts, nil
+	return stats, nil
+}
+
+func addResources(sum, rl v1.ResourceList) v1.ResourceList {
+	if sum == nil {
+		sum = make(v1.ResourceList, len(rl))
+	}
+	for name, q := range rl {
+		v, ok := sum[name]
+		if !ok {
+			v = resource.Quantity{}
+		}
+		v.Add(q)
+		sum[name] = v
+	}
+
+	return sum
 }
 
 // ensureCordoned returns whether the given node has been cordoned

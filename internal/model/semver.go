@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P5 pre-release suffix in the version header. See PATCHES.md.
 
 package model
 
@@ -9,7 +10,9 @@ import (
 	"strconv"
 )
 
-var versionRX = regexp.MustCompile(`\Av(\d+)\.(\d+)\.(\d+)\z`)
+// versionRX also accepts a semver pre-release or build suffix (v0.60.0-dkctl.1),
+// which is ignored: only the core version is kept.
+var versionRX = regexp.MustCompile(`\Av(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.+-]*)?\z`)
 
 // SemVer represents a semantic version.
 type SemVer struct {

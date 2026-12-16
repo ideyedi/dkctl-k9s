@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P5 tests. See PATCHES.md.
 
 package model_test
 
@@ -26,6 +27,24 @@ func TestNewSemVer(t *testing.T) {
 			major:   10,
 			minor:   11,
 			patch:   12,
+		},
+		"pre-release": {
+			version: "v0.60.0-dkctl.1",
+			major:   0,
+			minor:   60,
+			patch:   0,
+		},
+		"build": {
+			version: "0.60.1+abc",
+			major:   0,
+			minor:   60,
+			patch:   1,
+		},
+		"dev": {
+			version: "dev",
+		},
+		"trailing garbage": {
+			version: "v1.2.3x",
 		},
 	}
 

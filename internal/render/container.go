@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P7 Terminated container state. See PATCHES.md.
 
 package render
 
@@ -59,7 +60,7 @@ func (Container) ColorerFunc() model1.ColorerFunc {
 			return model1.PendingColor
 		case ContainerCreating, PodInitializing:
 			return model1.AddColor
-		case Terminating, Initialized:
+		case Terminating, Terminated, Initialized:
 			return model1.HighlightColor
 		case Completed:
 			return model1.CompletedColor
@@ -238,7 +239,7 @@ func ToContainerState(s v1.ContainerState) string {
 		if s.Terminated.Reason != "" {
 			return s.Terminated.Reason
 		}
-		return "Terminating"
+		return Terminated
 	case s.Running != nil:
 		return "Running"
 	default:

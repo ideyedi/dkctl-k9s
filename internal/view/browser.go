@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of K9s
+// Modified for dkctl: P8 Kubernetes wording in menu hints. See PATCHES.md.
 
 package view
 
@@ -715,7 +716,7 @@ func (b *Browser) namespaceActions(aa *ui.KeyActions) {
 	}
 	aa.Add(ui.KeyN, ui.NewKeyAction("Copy Namespace", b.cpNsCmd, false))
 	if b.meta.Namespaced {
-		aa.Add(ui.KeyW, ui.NewKeyAction("Warp To Namespace", b.nsWarpCmd, true))
+		aa.Add(ui.KeyW, ui.NewKeyAction("Go To Namespace", b.nsWarpCmd, true))
 	}
 
 	b.namespaces = make(map[int]string, data.MaxFavoritesNS)
