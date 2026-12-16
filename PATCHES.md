@@ -178,7 +178,7 @@ git fetch upstream --tags
 git switch -c dkctl/vX.Y.Z dkctl/v0.60.0
 git rebase --onto vX.Y.Z v0.60.0
 # alternative: git switch -c dkctl/vX.Y.Z vX.Y.Z && git cherry-pick v0.60.0..dkctl/v0.60.0
-go build ./... && go test ./cmd/... ./internal/view/... ./internal/config/... ./internal/ui/... ./internal/render/... ./internal/model/... ./internal/dao/...
+go build ./... && go test -p 1 ./cmd/... ./internal/view/... ./internal/config/... ./internal/ui/... ./internal/render/... ./internal/model/... ./internal/dao/...
 git tag vX.Y.Z-dkctl.1
 ```
 

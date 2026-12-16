@@ -25,4 +25,6 @@ jobs:
       # Windows since the fork started. Windows keeps the build; dkctl's own
       # CI checks how dkctl tui behaves there.
       - if: runner.os != 'Windows'
-        run: go test ./cmd/... ./internal/view/... ./internal/config/... ./internal/ui/... ./internal/render/... ./internal/model/... ./internal/dao/...
+        # -p 1: the config, ui and view tests share /tmp/test through the
+        # config mock, so packages running in parallel delete each other's files.
+        run: go test -p 1 ./cmd/... ./internal/view/... ./internal/config/... ./internal/ui/... ./internal/render/... ./internal/model/... ./internal/dao/...
