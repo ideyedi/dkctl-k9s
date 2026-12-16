@@ -1,11 +1,11 @@
 # dkctl fork CI: build and the test suites touched by the dkctl patches (P1-P9).
 name: dkctl
+# Runs when a dkctl/** branch changes (a merged pull request) or a tag is
+# pushed. Run go build and the go test line below locally before pushing.
 on:
   push:
     branches: ["dkctl/**"]
     tags: ["v*-dkctl.*"]
-  pull_request:
-    branches: ["dkctl/**"]
 permissions:
   contents: read
 jobs:
